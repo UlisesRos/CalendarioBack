@@ -6,7 +6,7 @@ const ScheduleRestriction = require('../models/ScheduleRestriction');
 const { debeAbonarParaInscribirse } = require('../middleware/checkPaymentRestriction');
 const { DIAS_VALIDOS, TURNOS_VALIDOS, getFullName, isSlotBlockedFor } = require('./scheduleRestrictions');
 const enviarAvisoReserva = require('./enviarAvisoReserva');
-const { estadoBloqueoBaja, claseYaTermino, registrarBaja, MINUTOS_BLOQUEO_ANTES } = require('./bajas');
+const { estadoBloqueoBaja, MINUTOS_BLOQUEO_ANTES } = require('./bajas');
 
 // ============================================================================
 // Inscripciones del calendario semanal + lista de reserva
@@ -422,8 +422,7 @@ const inscribirConCandadoDeHorario = ({ usuario, slot, nombre, aceptaReserva, co
 // Quita a una persona del horario y hace entrar a la primera reserva.
 //  - Usuario común: sólo puede quitarse a sí mismo.
 //  - Admin: puede quitar a cualquiera (se identifica por nombre + posición).
-//  - Usuario común: desde 15 minutos antes de la clase no puede borrarse, y cada
-//    baja suma al contador mensual de avisos (salvo si es un movimiento de turno).
+//  - Usuario común: desde 15 minutos antes de la clase no puede borrarse.
 // ---------------------------------------------------------------------------
 const quitarDelHorario = async ({ solicitante, day, shift, hour, index, nombre, esMovimiento = false }) => {
     const slot = validarHorario(day, shift, hour);
@@ -487,12 +486,6 @@ const quitarDelHorario = async ({ solicitante, day, shift, hour, index, nombre, 
 
         return { removido, promovidos: promovidas.map((reserva) => reserva.nombre), slot };
     });
-
-    // Contador mensual de bajas (sólo avisos). Se registra una vez concretada la baja y
-    // fuera del candado del horario; si falla devuelve null y la baja igual queda hecha.
-    // Los movimientos de turno no cuentan (la persona sigue entrenando esa semana) ni las bajas
-    // de clases que ya terminaron (no liberan lugar para nadie).
-    if (!esAdmin && !esMovimiento && !claseYaTermino(slot)) resultado.bajas = await registrarBaja(solicitante._id);
 
     return resultado;
 };

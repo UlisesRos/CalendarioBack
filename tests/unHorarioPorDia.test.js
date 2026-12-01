@@ -302,13 +302,10 @@ test('dos pedidos simultáneos a horarios distintos del mismo día: sólo entra 
 // ---------------------------------------------------------------------------
 // Mover el turno dentro del mismo día
 // ---------------------------------------------------------------------------
-test('mover turno: el origen no cuenta y el servidor lo libera (sin sumar baja)', async () => {
+test('mover turno: el origen no cuenta y el servidor lo libera', async () => {
     const cal = calendarioBase();
     cal.lunes.tarde[18] = ['juan perez', null];
     const esc = armarEscenario({ calendario: cal, usuarios: [juan] });
-    const originalBaja = User.findOneAndUpdate;
-    let bajasRegistradas = 0;
-    User.findOneAndUpdate = () => { bajasRegistradas++; return { lean: async () => null }; };
     try {
         const r = await conReloj(LUNES(8), () => inscribirUsuario({
             usuario: juan, day: 'lunes', shift: 'tarde', hour: '19', moviendoDesde: { shift: 'tarde', hour: 18 },
@@ -317,9 +314,7 @@ test('mover turno: el origen no cuenta y el servidor lo libera (sin sumar baja)'
         assert.equal(r.movimiento.liberado, true);
         assert.deepEqual(esc.cal.lunes.tarde[18], [null, null]);
         assert.deepEqual(esc.cal.lunes.tarde[19], ['juan perez', null]);
-        assert.equal(bajasRegistradas, 0);
     } finally {
-        User.findOneAndUpdate = originalBaja;
         esc.restaurar();
     }
 });
