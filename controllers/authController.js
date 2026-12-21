@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { calcularPrecio } = require('../utils/precios');
 const { sendEmail } = require('../utils/mailer');
+const { claveMes, mesDePago } = require('../utils/deuda');
 
 // Registro del Usuario Nuevo
 const register = async (req, res) => {
@@ -175,52 +176,78 @@ const updateUser = async (req, res) => {
         user.fechaPago = fechaPago || user.fechaPago;
         user.descuento = descuento !== undefined ? descuento : user.descuento;
 
-        // Si el pago es true, agregar o actualizar el historial de pagos
-        if (pago) {
-            const ahora = new Date();
-            const mesActual = ahora.getMonth(); // Mes actual (0-11)
-            const anioActual = ahora.getFullYear(); // Año actual
-
-            // Buscar si ya existe un pago en el mes actual
-            const pagoExistenteIndex = user.historialPagos.findIndex((pago) => {
-                const fechaPago = new Date(pago.fecha);
-                return fechaPago.getMonth() === mesActual && fechaPago.getFullYear() === anioActual;
-            });
-
-            // Crear el nuevo pago basado en los días de entrenamiento
-            const nuevoPago = {
-                fecha: ahora,
-                monto: calcularPrecio(user.diasentrenamiento, user.descuento),
-                metodo: metodopago || 'Efectivo/Transf',
-            };
-
-            // Reemplazar el pago existente o agregar uno nuevo
-            if (pagoExistenteIndex !== -1) {
-                user.historialPagos[pagoExistenteIndex] = nuevoPago; // Reemplazar el pago existente
-            } else {
-                user.historialPagos.push(nuevoPago); // Agregar un nuevo pago
-            }
+        // El estado de pago sólo se toca si viene en la petición: editar otros datos del
+        // cliente no puede dejarlo como impago.
+        if (pago === undefined) {
+            user.metodopago = metodopago || user.metodopago;
         } else {
-            // Si el pago es false, eliminar el registro del mes actual si existe
             const ahora = new Date();
-            const mesActual = ahora.getMonth();
-            const anioActual = ahora.getFullYear();
+            const mesActual = claveMes(ahora);
 
-            user.historialPagos = user.historialPagos.filter((pago) => {
-                const fechaPago = new Date(pago.fecha);
-                return !(fechaPago.getMonth() === mesActual && fechaPago.getFullYear() === anioActual);
-            });
+            // Buscar si ya existe un pago del mes actual
+            const pagoExistenteIndex = user.historialPagos.findIndex((p) => mesDePago(p) === mesActual);
+
+            if (pago) {
+                const nuevoPago = {
+                    fecha: ahora,
+                    monto: calcularPrecio(user.diasentrenamiento, user.descuento),
+                    metodo: metodopago || 'Efectivo/Transf',
+                    mes: mesActual,
+                };
+
+                // Reemplazar el pago existente o agregar uno nuevo
+                if (pagoExistenteIndex !== -1) {
+                    user.historialPagos[pagoExistenteIndex] = nuevoPago;
+                } else {
+                    user.historialPagos.push(nuevoPago);
+                }
+            } else {
+                // Si el pago es false, eliminar el registro del mes actual si existe
+                user.historialPagos = user.historialPagos.filter((p) => mesDePago(p) !== mesActual);
+            }
+
+            user.pago = pago;
+            user.fechaPago = pago ? fechaPago : null;
+            user.metodopago = pago ? metodopago : null;
         }
-
-        // Actualizar los campos del usuario
-        user.pago = pago;
-        user.fechaPago = pago ? fechaPago : null;
-        user.metodopago = pago ? metodopago : null;
 
         await user.save();
         res.status(200).json(user);
     } catch (error) {
         res.status(500).json({ msg: 'Error al actualizar el usuario', error });
+    }
+};
+
+// Saldar un mes anterior adeudado. accion 'pagar' lo registra en el historial de pagos;
+// 'quitar' borra la deuda sin registrar ningún pago (por ejemplo, si ese mes no entrenó).
+const saldarDeuda = async (req, res) => {
+    try {
+        const { mes, accion } = req.body || {};
+        if (!['pagar', 'quitar'].includes(accion)) {
+            return res.status(400).json({ msg: 'Acción inválida' });
+        }
+
+        const user = await User.findById(req.params.id);
+        if (!user) return res.status(404).json({ msg: 'Usuario no encontrado' });
+        if (!(user.mesesAdeudados || []).includes(mes)) {
+            return res.status(400).json({ msg: 'El usuario no debe ese mes' });
+        }
+
+        user.mesesAdeudados = user.mesesAdeudados.filter((m) => m !== mes);
+        if (accion === 'pagar') {
+            user.historialPagos.push({
+                fecha: new Date(),
+                monto: calcularPrecio(user.diasentrenamiento, user.descuento),
+                metodo: 'Efectivo/Transf',
+                mes,
+            });
+        }
+
+        await user.save();
+        res.status(200).json({ mesesAdeudados: user.mesesAdeudados, historialPagos: user.historialPagos });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ msg: 'Error al actualizar la deuda' });
     }
 };
 
@@ -309,4 +336,4 @@ const resetPassword = async (req, res) => {
     }
 };
 
-module.exports = { login, register, getUser, getUsers, deleteUser, updateUser, forgotPassword, resetPassword };
+module.exports = { login, register, getUser, getUsers, deleteUser, updateUser, saldarDeuda, forgotPassword, resetPassword };

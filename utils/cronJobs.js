@@ -1,7 +1,7 @@
 const cron = require('node-cron');
 const User = require('../models/User');
 const { guardarHistorialMensualAutomatico } = require('../controllers/historialMensualController');
-const enviarRecordatorioPago = require('./enviarRecordatorioPago');
+const { cerrarMes } = require('./deuda');
 
 const ReinicioMensual = () => {
 
@@ -10,11 +10,8 @@ const ReinicioMensual = () => {
         try {
             console.log('Ejecutando tarea CRON: Reseteo mensual de pagos');
     
-            // Actualizar todos los clientes para que `pago` sea `false` y `fechaPago` sea "-"
-            await User.updateMany(
-                {}, // Aplica a todos los documentos
-                { $set: { pago: false, fechaPago: '-' } }
-            );
+            // Todos vuelven a `pago: false`; a quien no pagó el mes que terminó le queda como deuda
+            await cerrarMes(User);
     
             console.log('Pagos reseteados exitosamente.');
         } catch (error) {
@@ -48,16 +45,4 @@ const ReinicioHistorialMensual = () => {
 
 }
 
-const enviarRecordatorioPagoMensual = () => {
-
-    // Programar el cron para el día 10 de cada mes a las 9:00 AM
-    cron.schedule('0 9 11 * *', () => {
-        console.log('Ejecutando recordatorio de pago...');
-        enviarRecordatorioPago();
-    }, {
-        timezone: 'America/Argentina/Buenos_Aires' // Ajuste de zona horaria
-    });
-
-};
-
-module.exports = { ReinicioMensual, ReinicioHistorialMensual, enviarRecordatorioPagoMensual };
+module.exports = { ReinicioMensual, ReinicioHistorialMensual };

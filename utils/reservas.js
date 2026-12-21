@@ -172,7 +172,7 @@ const restaurarReserva = async (reserva) => {
 
 const puedeOcuparElLugar = async (reserva) => {
     const [usuario, restriccion] = await Promise.all([
-        User.findById(reserva.user).select('role pago').lean(),
+        User.findById(reserva.user).select('role pago mesesAdeudados').lean(),
         ScheduleRestriction.findOne({ user: reserva.user }).lean(),
     ]);
     // Si mientras esperaba se anotó en otro horario del mismo día, no puede tener los dos

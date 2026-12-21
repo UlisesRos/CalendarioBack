@@ -71,7 +71,7 @@ const postPreference = async (req, res) => {
 };
 
 const registrarPagos = async (req, res) => {
-    const { userId, monto, metodo } = req.body;
+    const { userId, monto, metodo, paymentId } = req.body;
 
     console.log('� ENTRADA EN registrarPagos');
     console.log('📝 Datos recibidos para registro de pago:', { userId, monto, metodo });
@@ -92,7 +92,7 @@ const registrarPagos = async (req, res) => {
 
         console.log('✅ Datos validados, llamando a registrarPago...');
         // Llama a la función registrarPago para registrar el pago
-        const resultado = await registrarPago(userId, monto, metodo);
+        const resultado = await registrarPago(userId, monto, metodo, paymentId);
 
         console.log('✅ Pago registrado con éxito en BD');
         // Si todo va bien, envía una respuesta exitosa
@@ -152,26 +152,14 @@ const notificacionPago = async (req, res) => {
             return res.status(400).json({ error: 'userId no encontrado en metadata' });
         }
 
-        // Verificar que el pago no haya sido procesado ya (idempotencia)
         const usuario = await User.findById(userId);
         if (!usuario) {
             console.error('❌ Usuario no encontrado:', userId);
             return res.status(404).json({ error: 'Usuario no encontrado' });
         }
 
-        // Buscar si ya existe este pago en el historial
-        const pagoExistente = usuario.historialPagos.find(
-            p => p.monto === monto && 
-            new Date(p.fecha).toDateString() === new Date().toDateString()
-        );
-
-        if (pagoExistente) {
-            console.log('ℹ️ Pago ya registrado, evitando duplicado');
-            return res.status(200).json({ msg: 'Pago ya registrado' });
-        }
-
-        // Registrar el pago
-        await registrarPago(userId, monto, metodo);
+        // Registrar el pago (registrarPago descarta los duplicados)
+        await registrarPago(userId, monto, metodo, paymentId);
 
         console.log('✅ Pago registrado exitosamente desde webhook');
         res.status(200).json({ msg: 'Notificación procesada correctamente' });

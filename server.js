@@ -12,7 +12,7 @@ const ingresoRouter = require('./routes/ingresoRouter')
 const historialMensualRouter = require('./routes/historialMensualRouter')
 const configRouter = require('./routes/configRouter');
 const { routerRestricciones } = require('./routes/scheduleRestrictions');
-const { ReinicioMensual, ReinicioHistorialMensual, enviarRecordatorioPagoMensual } = require('./utils/cronJobs')
+const { ReinicioMensual, ReinicioHistorialMensual } = require('./utils/cronJobs')
 dotenv.config()
 
 const app = express()
@@ -31,8 +31,6 @@ app.use(cors({
 ReinicioMensual()
 // Ejecutando funcion reinicio historial menusal
 ReinicioHistorialMensual()
-// Ejecutando funcion enviar recordatorio de pago
-enviarRecordatorioPagoMensual()
 
 app.use(express.json());
 
