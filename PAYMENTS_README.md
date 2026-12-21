@@ -119,8 +119,8 @@ Body enviado por Mercado Pago con:
 - Timeout de 10 segundos en peticiones
 
 ✅ **Automatización:**
-- CRON JOB: Reset automático el 1ro de mes (pago=false)
-- Recordatorio de pago el 11 de cada mes
+- CRON JOB: Reset automático el 1ro de mes (pago=false). Si el mes que terminó quedó impago se agrega a `mesesAdeudados` y el usuario sigue bloqueado hasta pagarlo
+- Cada pago cubre primero el mes adeudado más viejo; si no debe ninguno, el mes actual
 - Historial de pagos guardado
 
 ---

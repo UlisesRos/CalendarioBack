@@ -1,11 +1,13 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const { claveMes, mesesAdeudados } = require('./deuda');
 
 /**
  * Registra un pago de un usuario con idempotencia
  * Evita procesar el mismo pago dos veces si llega duplicado
+ * Cada pago cubre un mes: primero el adeudado más viejo y, si no debe ninguno, el actual
  */
-async function registrarPago(userId, monto, metodo) {
+async function registrarPago(userId, monto, metodo, paymentId) {
     const session = await mongoose.startSession();
     session.startTransaction();
     
@@ -33,29 +35,38 @@ async function registrarPago(userId, monto, metodo) {
         console.log('💰 Monto:', monto);
         console.log('🔧 Método de pago:', metodo);
 
-        // IDEMPOTENCIA: Verificar si ya existe un pago registrado hoy
-        const pagoDeHoy = usuario.historialPagos.find(p => {
-            const fechaPago = new Date(p.fecha);
-            return fechaPago.toDateString() === currentDate.toDateString();
+        // IDEMPOTENCIA: el mismo ID de Mercado Pago es el mismo pago. Si falta el ID en alguno
+        // de los dos, se considera duplicado cuando es del mismo día y método. Así, quien debe
+        // varios meses puede pagarlos el mismo día.
+        const pagoDuplicado = usuario.historialPagos.find(p => {
+            if (paymentId && p.paymentId) return p.paymentId === String(paymentId);
+            return p.metodo === metodo && new Date(p.fecha).toDateString() === currentDate.toDateString();
         });
 
-        if (pagoDeHoy) {
-            console.log('ℹ️ Ya existe un pago registrado hoy, evitando duplicado');
+        if (pagoDuplicado) {
+            console.log('ℹ️ El pago ya estaba registrado, evitando duplicado');
             await session.abortTransaction();
             session.endSession();
             return usuario;
         }
 
         // Actualiza los campos del usuario
-        usuario.fechaPago = formattedDate;
-        usuario.pago = true;
-        usuario.metodopago = metodo;
+        const [mesMasViejo] = mesesAdeudados(usuario);
+        if (mesMasViejo) {
+            usuario.mesesAdeudados = usuario.mesesAdeudados.filter(m => m !== mesMasViejo);
+        } else {
+            usuario.fechaPago = formattedDate;
+            usuario.pago = true;
+            usuario.metodopago = metodo;
+        }
 
         // Agrega el pago al historial de pagos
         usuario.historialPagos.push({
             fecha: new Date(),
             monto,
             metodo,
+            mes: mesMasViejo || claveMes(currentDate),
+            ...(paymentId ? { paymentId: String(paymentId) } : {}),
         });
 
         // Guarda los cambios en la base de datos

@@ -47,6 +47,15 @@ const UserSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    // Meses anteriores impagos ('YYYY-MM'). Mientras haya alguno, el usuario no puede inscribirse.
+    mesesAdeudados: {
+        type: [String],
+        default: []
+    },
+    // Último mes cerrado por el reinicio mensual ('YYYY-MM')
+    ultimoCierre: {
+        type: String
+    },
     metodopago: {
         type: String,
         default: 'MP'
@@ -75,6 +84,14 @@ const UserSchema = new mongoose.Schema({
             metodo: {
                 type: String,
                 default: 'MP'
+            },
+            // Mes que cubre el pago ('YYYY-MM'); puede ser anterior a la fecha
+            mes: {
+                type: String
+            },
+            // ID del pago en Mercado Pago, para no registrarlo dos veces
+            paymentId: {
+                type: String
             }
         }
     ],
